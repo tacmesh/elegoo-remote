@@ -1,7 +1,7 @@
 import asyncio, json, logging, os, socket
 
-PRINTER = os.environ.get("PRINTER_IP", "192.168.1.50")
-BIND = os.environ.get("BIND_IP", "100.64.0.10")
+PRINTER = os.environ["PRINTER_IP"]   # the printer's LAN address
+BIND = os.environ["BIND_IP"]         # this host's tailnet address
 PUBLIC = os.environ.get("PUBLIC_IP", BIND)
 TCP_PORTS = [int(p) for p in os.environ.get("TCP_PORTS", "3030").split(",") if p]
 UDP_PORT = int(os.environ.get("UDP_PORT", "3000"))

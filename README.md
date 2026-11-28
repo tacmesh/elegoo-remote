@@ -1,90 +1,169 @@
 # elegoo-bridge
 
-Proxy so tailnet clients can use an Elegoo Saturn 4 Ultra (SDCP V3, fw V1.5.3) through the
-Docker host's Tailscale IP, when the printer's LAN IP isn't reachable over Tailscale.
+Use an Elegoo resin printer from anywhere on your Tailscale network, with a menu bar app that shows what it is doing.
 
-## Server (runs on the host on the printer's LAN)
-- TCP 3030 (HTTP upload + WebSocket `/websocket`) and TCP 554 (RTSP video): transparent, no timeouts, keepalives on.
-- UDP 3000 discovery: forwards `M99999` to the printer and rewrites `Data.MainboardIP` to the host's tailnet IP.
-- Host networking, bound only to `BIND_IP`. Configure via env in `docker-compose.yml`
-  (`PRINTER_IP`, `BIND_IP`, `PUBLIC_IP`, `TCP_PORTS`, `UDP_PORT`).
+<p>
+  <img src="docs/images/demo.gif" width="320" alt="Panel while printing: pause with confirmation, resume, switching printers">
+  <img src="docs/images/printer-info.png" width="320" alt="Printer info section">
+</p>
+
+## The problem
+
+Elegoo's SDCP printers (Saturn 4 Ultra, Mars 5 Ultra and similar) only work on the local network:
+
+- ChituManager and CHITUBOX find printers by **UDP broadcast**. There is no "add by IP", and broadcasts do not cross
+  Tailscale or any other routed VPN.
+- The printer's camera is **RTSP over UDP only**, which does not survive a TCP proxy.
+- There is no way to check on a print without opening ChituManager or walking to the printer.
+
+## What this toolkit does
+
+| Part | Runs on | Job |
+|---|---|---|
+| **Proxy** (`proxy.py`, Docker) | A machine on the printer's LAN that is also on your tailnet | Exposes the printer on that machine's tailnet IP: control and uploads (TCP 3030), discovery (UDP 3000) |
+| **Camera relay** (mediamtx, Docker) | Same machine | Pulls the printer's UDP video and re-serves it as HLS and RTSP over TCP |
+| **Menu bar app** (`mac/ElegooMenuBar`) | Your Mac | Live status, controls, notifications, camera, and the local discovery relay that makes ChituManager see the printer |
+| **Mock printer** (`tools/mock_printer.py`) | Anywhere | A virtual printer for demos and testing, no hardware needed |
+
+A Windows tray app (`windows/printer_tray.py`) and the older SwiftBar plugin (`mac/printer.5s.py`) cover the basics;
+see [Other clients](#other-clients).
+
+## Menu bar app features
+
+<p>
+  <img src="docs/images/confirm-stop.png" width="320" alt="Stop confirmation inside the panel">
+  <img src="docs/images/settings.png" width="320" alt="Settings with the printer list">
+</p>
+
+- **Live status in the menu bar**: progress and time left of the print closest to finishing.
+- **Several printers**, one tab each, with state, progress, layer, time left and UV LED temperature.
+- **Pause, Resume and Stop**, with a confirmation inside the panel.
+- **Notifications** when a print finishes, stops or reports an error.
+- **Job preview**: the slicer thumbnail from the printer, plus layer height, resin volume and weight.
+- **Rotatable 3D view** of the model being printed, when the source STL/OBJ is on your Mac.
+- **Camera** inside the panel or in a full-screen window, with an optional second stream per printer (for example a webcam).
+- **Printer info**: model, firmware, build volume, free storage, release film usage, self-check and more.
+- **Works with ChituManager and CHITUBOX**: the app answers their discovery broadcast, so the printer shows up as if it
+  were on your LAN.
+- **Keeps a copy of files you send** to the printer (optional).
+- **Launch at login**.
+
+## Install
+
+### 1. Server (on the printer's LAN)
+
+You need a machine that is on the same LAN as the printer, runs Docker, and is on your tailnet.
+
+```
+git clone https://github.com/tacmesh/elegoo-bridge
+cd elegoo-bridge
+```
+
+Tell it where the printer is and which address to listen on:
+
+```
+cp .env.example .env
+```
+
+| Setting in `.env` | Set it to |
+|---|---|
+| `PRINTER_IP` | The printer's LAN IP |
+| `BIND_IP` | This machine's tailnet IP (`tailscale ip -4`) |
+| `RTSP_PORT`, `HLS_PORT` | Optional: camera relay ports, if 8556 or 8890 are taken |
+
+Then start it:
 
 ```
 docker compose up -d --build
 ```
 
-## Mac client (ChituManager has no manual-add)
-ChituManager discovers printers by UDP broadcast, which doesn't cross Tailscale. The SwiftBar plugin below
-also runs a discovery relay: on each refresh it starts `printer.5s.py relay` (detached) if it isn't running; the relay
-listens on UDP 3000, forwards `M99999` to the host proxy by unicast and returns the rewritten reply.
-Allow incoming connections if macOS asks. Start SwiftBar before ChituManager. The relay keeps running if SwiftBar quits
-(`pkill -f "printer.5s.py relay"` to stop it). Status: the Mac side is untested.
+Both containers use host networking and listen only on the tailnet IP. Check from another tailnet device with
+`nc -vz <tailnet IP> 3030`.
 
-## Where the printer reports its own IP (not rewritten)
-- WebSocket Cmd 1 attributes: `MainboardIP` = LAN IP.
-- WebSocket Cmd 386 (video): `VideoUrl` = `rtsp://<LAN IP>:554/video`.
-- Cmd 0 status: no IP.
-Use RTSP over TCP: `ffplay -rtsp_transport tcp rtsp://<tailnet IP>/video`. The proxy forwards TCP only.
+One proxy serves one printer. A second printer needs a second proxy on another IP, because clients always use port 3030.
 
-## Menu bar app (macOS, native)
-`mac/ElegooMenuBar` is a SwiftUI menu bar app that replaces the SwiftBar plugin: live status and progress, Pause/Resume/Stop,
-finish/stop/error notifications, a camera window (HLS from mediamtx on `:8890`) and the built-in UDP 3000 discovery relay
-for ChituManager. It keeps one WebSocket open instead of reconnecting every 5 s.
+### 2. Menu bar app (macOS 14 or later)
+
+Needs the Xcode command line tools (`xcode-select --install`); full Xcode is not required.
 
 ```
 mac/ElegooMenuBar/build.sh
-open "mac/ElegooMenuBar/build/Elegoo Printer.app"   # or copy it to /Applications first
+cp -R "mac/ElegooMenuBar/build/Elegoo Printer.app" /Applications/
+open "/Applications/Elegoo Printer.app"
 ```
 
-Extras: the panel shows the printer's slicer thumbnail (Cmd 321); clicking it opens a rotatable 3D view of the source
-STL/OBJ, found on the Mac by name. With "Keep a copy of files sent to the printer" on (default), the relay advertises
-`127.0.0.1` and the app forwards TCP 3030 to the proxy while saving uploads to
-`~/Library/Caches/net.tacmesh.elegoo-menubar/uploads` (kept until a newer upload replaces them). ChituManager then only
-reaches the printer while the app runs; turn the option off to advertise the proxy IP directly.
+The app is signed ad hoc on your own machine, so there is no Gatekeeper prompt for a local build.
 
-Needs macOS 14+ and only the Xcode command line tools. Settings in the panel holds the printer list: name, host,
-Mainboard ID ("Detect ID" asks the host's discovery port), camera URL and an optional second stream URL per printer.
-Each printer gets its own card with status, controls and a "Printer info" section; "Launch at login" is there too.
-With several printers, upload capture applies to the first one. Remove the SwiftBar plugin and run
-`pkill -f "printer.5s.py relay"` when switching, otherwise you get every notification twice.
-The views avoid `@State` because the command line tools ship no SwiftUI macro plugin.
-Status: status display and discovery relay verified against the live printer; control buttons, notifications and the
-camera window are untested (see HANDOFF.md).
+1. Click the printer icon in the menu bar, open **Settings**, then **Add printer**.
+2. **Host**: the server's tailnet IP. Press **Detect ID** to fill in the Mainboard ID and name.
+3. **Camera** (optional): `http://<tailnet IP>:8890/video/index.m3u8`.
+4. Press **Apply**. The printer's card appears within a few seconds.
+5. Allow notifications and local network access when macOS asks.
+6. Start ChituManager **after** the app. Restart it if it was already running.
 
-## Menu bar widget (macOS, SwiftBar, superseded by the app above)
-`mac/printer.5s.py` is a SwiftBar plugin that refreshes every 5s. It shows `🖨 42% · 3h10m` while printing, the state
-when idle and `🖨 offline` if unreachable. The dropdown has file, layer, time left, UV LED temp and "Camera" (opens the mediamtx HLS page in the browser).
-It sends a notification when a print finishes, stops or errors. It also runs the discovery relay (see above).
+### 3. Try it without a printer
 
-### Install
-1. Install SwiftBar: `brew install --cask swiftbar` (or from swiftbar.app). 
-2. Launch SwiftBar and choose a plugin folder when asked (e.g. `~/SwiftBar`).
-3. Copy the plugin there and make it executable:
-   ```
-   cp mac/printer.5s.py ~/SwiftBar/ && chmod +x ~/SwiftBar/printer.5s.py
-   ```
-4. Click the SwiftBar menu bar item, then Refresh All. The printer item should appear.
-5. Allow notifications for SwiftBar (System Settings, Notifications) and incoming connections for Python if asked.
-6. Optional: SwiftBar Preferences, enable "Launch at login".
-7. Start SwiftBar before ChituManager so the relay holds UDP 3000 first.
+```
+python3 tools/mock_printer.py
+```
 
-### Configuration
-Environment variables (SwiftBar: right-click the plugin, then Set Environment Variables): `PRINTER_HOST`
-(default `100.64.0.10`), `PRINTER_ID` (default `0123456789abcdef`), `RELAY_PORT` (default `3000`).
+Add a printer with host `127.0.0.1:3031` and Mainboard ID `mock000000000001`. The mock prints endless fake jobs and
+responds to Pause, Resume and Stop. `--help` lists the options (name, speed, port, UDP discovery).
 
-### Updating
-Copy the new `printer.5s.py` over the old one. Then `pkill -f "printer.5s.py relay"` so the new relay code is picked up,
-and refresh SwiftBar.
+## How it works
 
-### Troubleshooting
-- `🖨 offline`: check Tailscale is up and `nc -vz 100.64.0.10 3030` connects; check `docker logs elegoo-proxy` on the host.
-- Printer missing in ChituManager: run `pgrep -fl "printer.5s.py relay"`; if empty, refresh SwiftBar. Quit and restart ChituManager
-  after the relay is running.
-- No notifications: allow SwiftBar in System Settings, Notifications.
-- Camera shows nothing: see HANDOFF.md (printer video stream count / UDP-only RTSP).
-- State names come from the SDCP spec and aren't all verified on this printer.
+- **Discovery**: ChituManager broadcasts `M99999` on UDP 3000. The app hears it, asks each configured printer host by
+  unicast, and passes the answers back. The proxy rewrites the printer's LAN IP in the answer to its own tailnet IP.
+- **Control and status**: SDCP V3 over a WebSocket at `ws://<host>:3030/websocket`. The app keeps one connection per
+  printer and asks for status every 5 seconds.
+- **Uploads**: a plain HTTP POST to port 3030, forwarded unchanged.
+- **Keeping copies of uploads**: with this option on, the app tells ChituManager the printer is at `127.0.0.1`, forwards
+  everything to the real host and saves uploaded files to `~/Library/Caches/net.tacmesh.elegoo-menubar/uploads`.
+  A file is kept until a newer upload replaces it. With several printers this applies to the first one, and ChituManager
+  only reaches that printer while the app is running. Turn it off in Settings to connect directly.
+- **Camera**: mediamtx pulls `rtsp://<printer>:554/video` over UDP on demand and serves HLS on port 8890 and RTSP over
+  TCP on port 8556.
 
-## Windows tray app
-`windows/printer_tray.py` (pystray + Pillow): progress-ring tray icon, status menu, Pause/Resume/Stop, Camera link,
-notifications and the same discovery relay. `pip install -r windows/requirements.txt`, then `pythonw windows/printer_tray.py`.
-Untested on Windows. See HANDOFF.md.
+## Status and known limits
+
+Tested with one printer: Saturn 4 Ultra, firmware V1.5.3, SDCP V3.0.0.
+
+| Works | Not yet confirmed |
+|---|---|
+| Status, progress, thumbnail, printer info | Camera end to end (see below) |
+| Discovery relay with ChituManager on macOS | Stop command on a real print |
+| Pause on a real print | Upload capture with a real upload (verified against a fake printer only) |
+| Several printers (tested with the mock) | Notifications end to end |
+
+- **Camera**: the printer allows two video clients and counts sessions that were not closed properly. If the counter is
+  stuck (Printer info shows more streams in use than allowed), power-cycle the printer between prints.
+- **3D view** shows the original model, without supports or print orientation. The sliced file is an encrypted CTB that
+  nothing here decodes.
+- **The second stream** must be something AVPlayer plays over HTTP (HLS or MP4), not RTSP.
+- State names come from the SDCP specification; not all were observed on a real printer.
+
+## Troubleshooting
+
+- **Card says offline**: check Tailscale is connected and `nc -vz <tailnet IP> 3030` succeeds; on the server, look at
+  `docker logs elegoo-proxy`.
+- **Printer missing in ChituManager**: the app must be running first and Settings must show "Discovery relay listening
+  on UDP 3000". Then restart ChituManager.
+- **ChituManager shows the printer at 127.0.0.1**: expected while "Keep a copy of files sent to the printer" is on.
+- **Camera shows nothing**: see the camera note above; `HANDOFF.md` has the full diagnosis.
+- **No notifications**: allow "Elegoo Printer" in System Settings, Notifications.
+
+## Other clients
+
+- **Windows tray app**: `windows/printer_tray.py` (pystray + Pillow). Single printer, status menu, Pause/Resume/Stop,
+  camera link, notifications and the discovery relay. `pip install -r windows/requirements.txt`, then
+  `pythonw windows/printer_tray.py`. Not yet run on Windows; `HANDOFF.md` describes the plan to bring it to parity.
+- **SwiftBar plugin**: `mac/printer.5s.py`, the predecessor of the menu bar app. Copy it to your SwiftBar plugin folder
+  and set `PRINTER_HOST` and `PRINTER_ID`. Do not run it together with the app; you would get every notification twice.
+
+## Development
+
+- `HANDOFF.md`: protocol notes (SDCP commands, what the printer reports), open problems and the Windows handover.
+- The app builds with `swift build --build-system native` and the command line tools alone. Its views avoid `@State`
+  because those tools ship no SwiftUI macro plugin.
+- The README pictures are rendered by the app itself from two mock printers:
+  `ElegooMenuBar --screenshots docs/images -printers '<hex JSON>' -captureUploads NO`.

@@ -7,8 +7,8 @@ Install: pip install -r requirements.txt ; run: pythonw printer_tray.py   (UNTES
 """
 import base64, ctypes, json, os, socket, struct, sys, threading, time, uuid, webbrowser
 
-HOST = os.environ.get("PRINTER_HOST", "100.64.0.10")
-MID = os.environ.get("PRINTER_ID", "0123456789abcdef")
+HOST = os.environ.get("PRINTER_HOST", "TAILNET_IP")  # the proxy's tailnet address
+MID = os.environ.get("PRINTER_ID", "MAINBOARD_ID")  # from the discovery reply
 CAMERA_URL = os.environ.get("CAMERA_URL", f"http://{HOST}:8890/video")
 RELAY_PORT = int(os.environ.get("RELAY_PORT", "3000"))
 # SDCP V3 PrintInfo.Status (from the spec; not all verified on this printer)

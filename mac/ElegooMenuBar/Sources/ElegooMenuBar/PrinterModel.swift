@@ -32,9 +32,6 @@ struct PrinterConfig: Codable, Identifiable, Equatable {
         camera = try c.decodeIfPresent(String.self, forKey: .camera) ?? ""
         camera2 = try c.decodeIfPresent(String.self, forKey: .camera2) ?? ""
     }
-
-    static let original = PrinterConfig(name: "", host: "100.64.0.10", mainboardID: "0123456789abcdef",
-                                        camera: "http://100.64.0.10:8890/video/index.m3u8")
 }
 
 /// Live state of one printer.
@@ -57,6 +54,10 @@ final class Printer: ObservableObject, Identifiable {
     @Published var jobSummary = ""
     /// Local copy of the file that is printing, if it was sent from this Mac while the app was running.
     @Published var capturedFile: URL?
+    /// Whether the info section is expanded in the panel.
+    @Published var showInfo = false
+    /// Set while the card asks whether to really pause or stop.
+    @Published var pendingAction: PendingAction?
 
     private var client: SDCPClient?
     private var previous: PrintStatus?
@@ -193,19 +194,18 @@ final class Printer: ObservableObject, Identifiable {
 
     func refreshCapturedFile() { capturedFile = UploadCapture.captured(named: status.filename) }
 
-    func pause() { control(.pause, "Pause") }
+    /// Pause and Stop wait for a confirmation shown inside the printer's card.
+    enum PendingAction { case pause, stop }
+
     func resume() { control(.resume, "Resume") }
 
-    func stopPrint() {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Stop and cancel the print on \(displayName)?"
-        alert.informativeText = "This cannot be undone."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Stop print").hasDestructiveAction = true
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
-        control(.stop, "Stop")
+    func confirmPending() {
+        switch pendingAction {
+        case .pause: control(.pause, "Pause")
+        case .stop: control(.stop, "Stop")
+        case nil: break
+        }
+        pendingAction = nil
     }
 
     private func control(_ cmd: SDCPCommand, _ label: String) {
@@ -256,7 +256,9 @@ final class Printer: ObservableObject, Identifiable {
             }
             // The printer reports its LAN address; fetch the same path through the configured host instead.
             guard let reported = detail["Thumbnail"] as? String, var parts = URLComponents(string: reported) else { return }
-            parts.host = self.config.host
+            let address = self.config.host.split(separator: ":")
+            parts.host = address.first.map(String.init)
+            parts.port = address.count > 1 ? Int(address[1]) : parts.port
             guard let url = parts.url else { return }
             Task {
                 guard let (data, _) = try? await URLSession.shared.data(from: url),
@@ -380,13 +382,9 @@ final class PrinterStore: ObservableObject {
            let saved = try? JSONDecoder().decode([PrinterConfig].self, from: data) {
             return saved
         }
-        // First run, or settings from the single-printer version.
-        var first = PrinterConfig.original
-        if let host = defaults.string(forKey: "host"), !host.isEmpty {
-            first.host = host
-            first.camera = "http://\(host):8890/video/index.m3u8"
-        }
-        if let id = defaults.string(forKey: "mainboardID"), !id.isEmpty { first.mainboardID = id }
-        return [first]
+        // Settings from the single-printer version carry over; a first run starts with an empty list.
+        guard let host = defaults.string(forKey: "host"), !host.isEmpty else { return [] }
+        return [PrinterConfig(host: host, mainboardID: defaults.string(forKey: "mainboardID") ?? "",
+                              camera: "http://\(host):8890/video/index.m3u8")]
     }
 }

@@ -5,8 +5,8 @@
 # <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
 import base64, json, os, socket, struct, sys, time, uuid
 
-HOST = os.environ.get("PRINTER_HOST", "100.64.0.10")
-MID = os.environ.get("PRINTER_ID", "0123456789abcdef")
+HOST = os.environ.get("PRINTER_HOST", "TAILNET_IP")  # the proxy's tailnet address
+MID = os.environ.get("PRINTER_ID", "MAINBOARD_ID")  # from the discovery reply
 # SDCP V3 PrintInfo.Status (from the SDCP spec, not all verified on this printer)
 STATES = {0: "Idle", 1: "Homing", 2: "Descending", 3: "Exposing", 4: "Lifting", 5: "Pausing",
           6: "Paused", 7: "Stopping", 8: "Stopped", 9: "Complete", 10: "File checking"}

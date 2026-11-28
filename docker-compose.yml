@@ -1,4 +1,5 @@
 name: elegoo-proxy
+# Addresses come from .env (copy .env.example and fill it in).
 services:
   elegoo-proxy:
     build: .
@@ -6,13 +7,17 @@ services:
     restart: unless-stopped
     network_mode: host   # binds directly to the tailnet IP; reaches printer via LAN
     environment:
-      PRINTER_IP: 192.168.1.50
-      BIND_IP: 100.64.0.10
+      PRINTER_IP: ${PRINTER_IP:?set PRINTER_IP in .env}
+      BIND_IP: ${BIND_IP:?set BIND_IP in .env}
       TCP_PORTS: "3030,554"   # 3030 control/upload, 554 RTSP video
   mediamtx:
     image: bluenviron/mediamtx:1.9.3
     container_name: elegoo-mediamtx
     restart: unless-stopped
     network_mode: host
+    environment:   # mediamtx reads MTX_* variables as overrides of mediamtx.yml
+      MTX_RTSPADDRESS: ${BIND_IP}:${RTSP_PORT:-8556}
+      MTX_HLSADDRESS: ${BIND_IP}:${HLS_PORT:-8890}
+      MTX_PATHS_VIDEO_SOURCE: rtsp://${PRINTER_IP}:554/video
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro

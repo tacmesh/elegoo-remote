@@ -2,7 +2,6 @@ import AVKit
 import ServiceManagement
 import SwiftUI
 
-@main
 struct ElegooMenuBarApp: App {
     @StateObject private var store = PrinterStore()
     @StateObject private var cam = CameraState()
@@ -31,15 +30,24 @@ struct ElegooMenuBarApp: App {
 
 struct StatusPanel: View {
     @EnvironmentObject var store: PrinterStore
-    @StateObject private var ui = PanelState()
+    @StateObject private var ui: PanelState
+
+    /// The panel state can be supplied from outside so the screenshot mode can drive it.
+    @MainActor init(ui: PanelState? = nil) {
+        _ui = StateObject(wrappedValue: ui ?? PanelState())
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if store.printers.isEmpty {
                 Text("No printers yet. Add one in Settings.").font(.callout).foregroundStyle(.secondary)
             }
-            ForEach(store.printers) { printer in
-                PrinterCard(printer: printer)
+            if store.printers.count > 1 {
+                tabs
+            }
+            if let printer = store.printer(ui.selected) ?? store.printers.first {
+                // The id makes each tab a fresh card, so per-card state does not leak between printers.
+                PrinterCard(printer: printer).id(printer.id)
                 Divider()
             }
             footer
@@ -51,6 +59,28 @@ struct StatusPanel: View {
         .frame(width: 320)
     }
 
+    /// One tab per printer: state dot, name, and progress while it prints.
+    private var tabs: some View {
+        let current = (store.printer(ui.selected) ?? store.printers.first)?.id
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(store.printers) { printer in
+                    Button { ui.selected = printer.id } label: {
+                        HStack(spacing: 5) {
+                            Circle().fill(printer.color).frame(width: 7, height: 7)
+                            Text(printer.displayName).lineLimit(1)
+                            if printer.online && printer.status.isActive {
+                                Text("\(printer.status.percent)%").monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(PanelButtonStyle(flat: printer.id != current))
+                }
+            }
+        }
+        .font(.callout)
+    }
+
     private var footer: some View {
         HStack {
             Button { ui.showSettings.toggle() } label: {
@@ -59,7 +89,7 @@ struct StatusPanel: View {
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(PanelButtonStyle(flat: true))
         .font(.callout)
     }
 }
@@ -84,7 +114,11 @@ struct PrinterCard: View {
             }
             if printer.online {
                 progress
-                controls
+                if let pending = printer.pendingAction {
+                    confirmation(pending)
+                } else {
+                    controls
+                }
                 if showsCamera && cam.mode == .inline {
                     inlineCamera
                 }
@@ -98,7 +132,14 @@ struct PrinterCard: View {
                 Text(message).font(.caption).foregroundStyle(.secondary)
             }
             if printer.online && !printer.info.isEmpty {
-                DisclosureGroup("Printer info") {
+                Divider()
+                // Same look as the Settings toggle in the footer.
+                Button { printer.showInfo.toggle() } label: {
+                    Label("Printer info", systemImage: printer.showInfo ? "chevron.down" : "chevron.right")
+                }
+                .buttonStyle(PanelButtonStyle(flat: true))
+                .font(.callout)
+                if printer.showInfo {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
                         ForEach(printer.info, id: \.label) { row in
                             GridRow {
@@ -107,11 +148,10 @@ struct PrinterCard: View {
                             }
                         }
                     }
+                    .font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
                     .onAppear { printer.refreshAttributes() }
                 }
-                .font(.caption)
             }
         }
     }
@@ -154,7 +194,16 @@ struct PrinterCard: View {
                     }
                 }
             }
-            ProgressView(value: status.fraction).tint(printer.color)
+            // Drawn by hand: the system bar loses its tint whenever the panel is not the key window.
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.12))
+                    Capsule().fill(printer.color)
+                        .frame(width: max(6, geo.size.width * status.fraction))
+                        .animation(.easeOut(duration: 0.3), value: status.fraction)
+                }
+            }
+            .frame(height: 6)
             HStack {
                 Text("\(status.percent)%").monospacedDigit().bold()
                 Spacer()
@@ -178,23 +227,50 @@ struct PrinterCard: View {
         }
     }
 
+    /// Replaces the control row until the user confirms or cancels.
+    private func confirmation(_ action: Printer.PendingAction) -> some View {
+        let stop = action == .stop
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(stop ? "Stop and cancel this print?" : "Pause this print?").font(.callout).bold()
+            Text(stop ? "This cannot be undone."
+                      : "The printer finishes the current layer and lifts the plate. You can resume afterwards.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Cancel") { printer.pendingAction = nil }
+                    .buttonStyle(PanelButtonStyle())
+                Spacer()
+                Button { printer.confirmPending() } label: {
+                    Label(stop ? "Stop print" : "Pause print", systemImage: stop ? "stop.fill" : "pause.fill")
+                }
+                .buttonStyle(PanelButtonStyle(tint: stop ? .red : .orange))
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background((stop ? Color.red : Color.orange).opacity(0.10), in: .rect(cornerRadius: 8))
+    }
+
     private var controls: some View {
         HStack {
             if status.isPaused {
                 Button { printer.resume() } label: { Label("Resume", systemImage: "play.fill") }
-                    .buttonStyle(.bordered)
-                    .tint(.green)
-            } else if status.isActive {
-                Button { printer.pause() } label: { Label("Pause", systemImage: "pause.fill") }
-                    .buttonStyle(.bordered)
-                    .tint(.orange)
+                    .buttonStyle(PanelButtonStyle(tint: .green))
+            } else if status.status == 5 {
+                // The printer finishes the layer and lifts before it reports Paused; Resume appears then.
+                Button {} label: { Label("Pausing…", systemImage: "hourglass") }
+                    .buttonStyle(PanelButtonStyle(tint: .orange))
+                    .disabled(true)
+            } else if status.isActive && status.status != 7 {
+                Button { printer.pendingAction = .pause } label: { Label("Pause", systemImage: "pause.fill") }
+                    .buttonStyle(PanelButtonStyle(tint: .orange))
             }
-            if status.isActive {
-                Button(role: .destructive) { printer.stopPrint() } label: {
-                    Label("Stop…", systemImage: "stop.fill")
+            if status.isActive && status.status != 7 {
+                Button { printer.pendingAction = .stop } label: {
+                    Label("Stop", systemImage: "stop.fill")
                 }
-                .buttonStyle(.bordered)
-                .tint(.red)
+                .buttonStyle(PanelButtonStyle(tint: .red))
             }
             Spacer()
             if !printer.cameras.isEmpty {
@@ -217,6 +293,7 @@ struct PrinterCard: View {
                 }
             }
         }
+        .buttonStyle(PanelButtonStyle())
         .disabled(printer.busy)
     }
 
@@ -244,6 +321,7 @@ struct PrinterCard: View {
                 } label: {
                     Label("Full screen", systemImage: "arrow.up.left.and.arrow.down.right")
                 }
+                .buttonStyle(PanelButtonStyle())
             }
             .font(.caption)
         }
@@ -268,9 +346,10 @@ struct SettingsSection: View {
                             Button("Detect ID") { detect(draft.id) }
                                 .disabled(draft.host.isEmpty)
                             Spacer()
-                            Button("Remove", role: .destructive) {
+                            Button("Remove") {
                                 form.drafts.removeAll { $0.id == draft.id }
                             }
+                            .buttonStyle(PanelButtonStyle(tint: .red))
                         }
                     }
                     .padding(.top, 4)
@@ -321,6 +400,7 @@ struct SettingsSection: View {
                 .foregroundStyle(.secondary)
         }
         .textFieldStyle(.roundedBorder)
+        .buttonStyle(PanelButtonStyle())
         .font(.callout)
         .onAppear { form.drafts = store.configs }
     }
@@ -439,6 +519,8 @@ struct CameraStatusText: View {
 // View state lives in ObservableObjects because the command line tools ship no SwiftUI macro plugin for @State.
 @MainActor final class PanelState: ObservableObject {
     @Published var showSettings = false
+    /// Printer shown in the panel when there are several; nil means the first.
+    @Published var selected: UUID?
 }
 
 @MainActor final class SettingsForm: ObservableObject {
@@ -522,4 +604,41 @@ struct PlayerView: NSViewRepresentable {
     func updateNSView(_ view: AVPlayerView, context: Context) {
         view.player = player
     }
+}
+
+/// Button look used throughout the panel: a soft fill that brightens under the pointer and when pressed.
+/// `flat` buttons (Settings, Printer info, Quit) have no fill until hovered.
+struct PanelButtonStyle: ButtonStyle {
+    var tint: Color?
+    var flat = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Surface(configuration: configuration, tint: tint, flat: flat)
+    }
+
+    private struct Surface: View {
+        let configuration: Configuration
+        let tint: Color?
+        let flat: Bool
+        @StateObject private var hover = HoverState()
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let lit = hover.inside && isEnabled
+            let fill: Double = configuration.isPressed ? 0.38 : lit ? 0.26 : flat ? 0 : 0.13
+            configuration.label
+                .foregroundStyle(tint ?? .primary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background((tint ?? .primary).opacity(tint == nil ? fill * 0.6 : fill), in: .rect(cornerRadius: 6))
+                .contentShape(.rect(cornerRadius: 6))
+                .opacity(isEnabled ? 1 : 0.4)
+                .onHover { hover.inside = $0 }
+                .animation(.easeOut(duration: 0.12), value: lit)
+        }
+    }
+}
+
+@MainActor final class HoverState: ObservableObject {
+    @Published var inside = false
 }

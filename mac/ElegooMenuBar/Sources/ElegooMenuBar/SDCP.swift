@@ -95,7 +95,8 @@ final class SDCPClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     private func connect() {
-        guard !stopped, let url = URL(string: "ws://\(host):3030/websocket") else {
+        // The host may carry its own port (e.g. the mock printer); real printers always use 3030.
+        guard !stopped, let url = URL(string: "ws://\(host.contains(":") ? host : host + ":3030")/websocket") else {
             onOffline?("Invalid host")
             return
         }
