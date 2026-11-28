@@ -192,3 +192,7 @@ Tested with one printer: Saturn 4 Ultra, firmware V1.5.3, SDCP V3.0.0.
   because those tools ship no SwiftUI macro plugin.
 - The README pictures are rendered by the app itself from two mock printers:
   `ElegooMenuBar --screenshots docs/images -printers '<hex JSON>' -captureUploads NO`.
+
+## License
+
+[MIT](LICENSE).
