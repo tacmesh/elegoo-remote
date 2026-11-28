@@ -12,10 +12,9 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
   TCP 3030 (upload + WebSocket `/websocket`) and TCP 554 (RTSP, see camera problem) transparent proxy; UDP 3000
   discovery proxy that rewrites `Data.MainboardIP` to the tailnet IP. Running on holonet, tested end to end from holonet.
 - ChituManager (Mac) discovers printers by UDP **broadcast** only, no manual add. Broadcasts don't cross Tailscale, so the
-  Mac needs a local relay: `mac/printer.5s.py` (SwiftBar plugin) starts `printer.5s.py relay` detached; it listens on
-  UDP 3000 and relays `M99999` to holonet. **User confirmed this works on the Mac**, and the widget shows up.
-- `mac/printer.5s.py`: SwiftBar widget (status, progress bar, notifications on finish/stop/error, pause/resume/stop menu).
-  Display verified against the live printer; control buttons and notifications NOT tested end to end.
+  Mac needs a local relay that listens on UDP 3000 and relays `M99999` to holonet. **User confirmed this works on the
+  Mac.** The relay now lives in the menu bar app; the original SwiftBar plugin (`mac/printer.5s.py`) was removed from
+  the repo once the app replaced it (last present in commit `4d52ff2`).
 - `windows/printer_tray.py`: pystray tray app, same features. Protocol code verified from Linux against the live printer;
   the GUI part has never been run on Windows.
 

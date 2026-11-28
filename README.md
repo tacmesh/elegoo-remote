@@ -25,8 +25,7 @@ Elegoo's SDCP printers (Saturn 4 Ultra, Mars 5 Ultra and similar) only work on t
 | **Menu bar app** (`mac/ElegooMenuBar`) | Your Mac | Live status, controls, notifications, camera, and the local discovery relay that makes ChituManager see the printer |
 | **Mock printer** (`tools/mock_printer.py`) | Anywhere | A virtual printer for demos and testing, no hardware needed |
 
-A Windows tray app (`windows/printer_tray.py`) and the older SwiftBar plugin (`mac/printer.5s.py`) cover the basics;
-see [Other clients](#other-clients).
+A basic Windows tray app (`windows/printer_tray.py`) is included too; see [Other clients](#other-clients).
 
 ## Menu bar app features
 
@@ -182,8 +181,6 @@ Tested with one printer: Saturn 4 Ultra, firmware V1.5.3, SDCP V3.0.0.
 - **Windows tray app**: `windows/printer_tray.py` (pystray + Pillow). Single printer, status menu, Pause/Resume/Stop,
   camera link, notifications and the discovery relay. `pip install -r windows/requirements.txt`, then
   `pythonw windows/printer_tray.py`. Not yet run on Windows; `HANDOFF.md` describes the plan to bring it to parity.
-- **SwiftBar plugin**: `mac/printer.5s.py`, the predecessor of the menu bar app. Copy it to your SwiftBar plugin folder
-  and set `PRINTER_HOST` and `PRINTER_ID`. Do not run it together with the app; you would get every notification twice.
 
 ## Development
 
