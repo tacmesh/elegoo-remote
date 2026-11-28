@@ -1,7 +1,9 @@
-# elegoo-bridge
+# elegoo-remote
 
 Use an Elegoo resin printer from anywhere on your Tailscale network, with a menu bar app (macOS) or tray app (Windows)
 that shows what it is doing.
+
+An unofficial community project, not affiliated with or endorsed by ELEGOO.
 
 <p>
   <img src="docs/images/demo.gif" width="320" alt="Panel while printing: pause with confirmation, resume, switching printers">
@@ -54,8 +56,8 @@ Elegoo's SDCP printers (Saturn 4 Ultra, Mars 5 Ultra and similar) only work on t
 You need a machine that is on the same LAN as the printer, runs Docker, and is on your tailnet.
 
 ```
-git clone https://github.com/tacmesh/elegoo-bridge
-cd elegoo-bridge
+git clone https://github.com/tacmesh/elegoo-remote
+cd elegoo-remote
 ```
 
 Tell it where the printer is and which address to listen on:
@@ -203,8 +205,8 @@ Or build a copy that needs no Python: `powershell -ExecutionPolicy Bypass -File 
   The panel opens by itself on the first run, while no printer is set up.
 - Setup is the same as on the Mac: **Settings**, **Add printer**, host, **Detect ID**, **Apply**.
 - Allow the app through Windows Firewall when asked (the discovery relay listens on UDP 3000).
-- Settings are in `%APPDATA%\elegoo-bridge\settings.json`; the log and the copies of sent files are in
-  `%LOCALAPPDATA%\elegoo-bridge`.
+- Settings are in `%APPDATA%\elegoo-remote\settings.json`; the log and the copies of sent files are in
+  `%LOCALAPPDATA%\elegoo-remote`.
 - To try it without a printer, start `tools\mock_printer.py` and run
   `python printer_tray.py --show --printers "[{\"host\": \"127.0.0.1:3031\", \"mainboardID\": \"mock000000000001\"}]"`.
 

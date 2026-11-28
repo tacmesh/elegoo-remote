@@ -25,7 +25,7 @@ GRAY, GREEN, ORANGE, RED, BLUE = "#8e8e93", "#34c759", "#ff9f0a", "#ff3b30", "#0
 
 def settings_path() -> Path:
     base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    return base / "elegoo-bridge" / "settings.json"
+    return base / "elegoo-remote" / "settings.json"
 
 
 @dataclass

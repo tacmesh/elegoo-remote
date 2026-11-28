@@ -18,7 +18,7 @@ from .sdcp import split_host
 
 log = logging.getLogger("capture")
 
-DIRECTORY = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "elegoo-bridge" / "uploads"
+DIRECTORY = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "elegoo-remote" / "uploads"
 
 
 def safe_name(name: str) -> str:

@@ -43,7 +43,7 @@ def tray_icon(fraction: float, color: str) -> QIcon:
 
 def configure_logging() -> None:
     # Started with pythonw there is no console, so the log goes to a file.
-    folder = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "elegoo-bridge"
+    folder = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "elegoo-remote"
     folder.mkdir(parents=True, exist_ok=True)
     handlers: list[logging.Handler] = [
         logging.handlers.RotatingFileHandler(folder / "app.log", maxBytes=500_000, backupCount=1, encoding="utf-8")]

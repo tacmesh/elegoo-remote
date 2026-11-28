@@ -1,4 +1,4 @@
-# Handoff: elegoo-bridge (read this first)
+# Handoff: elegoo-remote (read this first)
 
 For a fresh Claude Code session on the Mac (SwiftUI app) or Windows (tray app). Context from the holonet session that built this.
 
