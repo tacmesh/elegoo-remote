@@ -1,0 +1,11 @@
+name: elegoo-proxy
+services:
+  elegoo-proxy:
+    build: .
+    container_name: elegoo-proxy
+    restart: unless-stopped
+    network_mode: host   # binds directly to the tailnet IP; reaches printer via LAN
+    environment:
+      PRINTER_IP: 192.168.1.50
+      BIND_IP: 100.64.0.10
+      TCP_PORTS: "3030,554"   # 3030 control/upload, 554 RTSP video
