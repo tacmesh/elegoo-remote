@@ -28,11 +28,11 @@ Use RTSP over TCP: `ffplay -rtsp_transport tcp rtsp://<tailnet IP>/video`. The p
 
 ## Menu bar widget (macOS, SwiftBar)
 `mac/printer.5s.py` is a SwiftBar plugin that refreshes every 5s. It shows `🖨 42% · 3h10m` while printing, the state
-when idle and `🖨 offline` if unreachable. The dropdown has file, layer, time left, UV LED temp and "Open camera (VLC)".
+when idle and `🖨 offline` if unreachable. The dropdown has file, layer, time left, UV LED temp and "Camera" (opens the mediamtx HLS page in the browser).
 It sends a notification when a print finishes, stops or errors. It also runs the discovery relay (see above).
 
 ### Install
-1. Install SwiftBar: `brew install --cask swiftbar` (or from swiftbar.app). Optional: `brew install --cask vlc` for the camera.
+1. Install SwiftBar: `brew install --cask swiftbar` (or from swiftbar.app). 
 2. Launch SwiftBar and choose a plugin folder when asked (e.g. `~/SwiftBar`).
 3. Copy the plugin there and make it executable:
    ```
@@ -56,5 +56,10 @@ and refresh SwiftBar.
 - Printer missing in ChituManager: run `pgrep -fl "printer.5s.py relay"`; if empty, refresh SwiftBar. Quit and restart ChituManager
   after the relay is running.
 - No notifications: allow SwiftBar in System Settings, Notifications.
-- Camera doesn't open: check VLC is in `/Applications`; the printer allows only 2 video streams at once.
+- Camera shows nothing: see HANDOFF.md (printer video stream count / UDP-only RTSP).
 - State names come from the SDCP spec and aren't all verified on this printer.
+
+## Windows tray app
+`windows/printer_tray.py` (pystray + Pillow): progress-ring tray icon, status menu, Pause/Resume/Stop, Camera link,
+notifications and the same discovery relay. `pip install -r windows/requirements.txt`, then `pythonw windows/printer_tray.py`.
+Untested on Windows. See HANDOFF.md.
