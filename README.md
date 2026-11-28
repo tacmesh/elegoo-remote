@@ -175,7 +175,7 @@ Tested with one printer: Saturn 4 Ultra, firmware V1.5.3, SDCP V3.0.0.
 - **Printer missing in ChituManager**: the app must be running first and Settings must show "Discovery relay listening
   on UDP 3000". Then restart ChituManager.
 - **ChituManager shows the printer at 127.0.0.1**: expected while "Keep a copy of files sent to the printer" is on.
-- **Camera shows nothing**: see the camera note above; `HANDOFF.md` has the full diagnosis.
+- **Camera shows nothing**: see the camera note above; [docs/NOTES.md](docs/NOTES.md#camera) has the full diagnosis.
 - **No notifications**: allow "Elegoo Printer" in System Settings, Notifications.
 
 ## Windows tray app
@@ -217,8 +217,8 @@ files sent to the printer".
 
 ## Development
 
-- `HANDOFF.md`: working notes from the sessions that built this: protocol details (SDCP commands, what the printer
-  reports), open problems, and what was and was not verified on each platform.
+- [docs/NOTES.md](docs/NOTES.md): protocol details (SDCP commands, what the printer reports), the camera problem, and
+  what was and was not verified on each platform.
 - The Mac app builds with `swift build --build-system native` and the command line tools alone. Its views avoid `@State`
   because those tools ship no SwiftUI macro plugin.
 - The README pictures are rendered by the app itself from two mock printers:

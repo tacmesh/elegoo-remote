@@ -6,7 +6,7 @@ import time
 import uuid
 from dataclasses import dataclass
 
-# Command codes. Pause/stop/resume come from the spec; see HANDOFF.md for what was verified on a real printer.
+# Command codes. Pause/stop/resume come from the spec; see docs/NOTES.md for what was verified on a real printer.
 STATUS, ATTRIBUTES, PAUSE, STOP, RESUME, TASK_DETAILS, VIDEO = 0, 1, 129, 130, 131, 321, 386
 
 STATE_NAMES = {0: "Idle", 1: "Homing", 2: "Descending", 3: "Exposing", 4: "Lifting", 5: "Pausing",
