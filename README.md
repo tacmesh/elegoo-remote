@@ -27,7 +27,34 @@ Allow incoming connections if macOS asks. Start SwiftBar before ChituManager. Th
 Use RTSP over TCP: `ffplay -rtsp_transport tcp rtsp://<tailnet IP>/video`. The proxy forwards TCP only.
 
 ## Menu bar widget (macOS, SwiftBar)
-`mac/printer.5s.py` is a SwiftBar plugin (refreshes every 5s): shows `🖨 42% · 3h10m` while printing, state when idle,
-and a dropdown with file, layer, time left and UV LED temperature. Install SwiftBar (`brew install --cask swiftbar`),
-copy the file into its plugin folder (this also provides the discovery relay above), `chmod +x`. Override with env `PRINTER_HOST` / `PRINTER_ID` if needed.
-State names are from the SDCP spec and not all verified on this printer.
+`mac/printer.5s.py` is a SwiftBar plugin that refreshes every 5s. It shows `🖨 42% · 3h10m` while printing, the state
+when idle and `🖨 offline` if unreachable. The dropdown has file, layer, time left, UV LED temp and "Open camera (VLC)".
+It sends a notification when a print finishes, stops or errors. It also runs the discovery relay (see above).
+
+### Install
+1. Install SwiftBar: `brew install --cask swiftbar` (or from swiftbar.app). Optional: `brew install --cask vlc` for the camera.
+2. Launch SwiftBar and choose a plugin folder when asked (e.g. `~/SwiftBar`).
+3. Copy the plugin there and make it executable:
+   ```
+   cp mac/printer.5s.py ~/SwiftBar/ && chmod +x ~/SwiftBar/printer.5s.py
+   ```
+4. Click the SwiftBar menu bar item, then Refresh All. The printer item should appear.
+5. Allow notifications for SwiftBar (System Settings, Notifications) and incoming connections for Python if asked.
+6. Optional: SwiftBar Preferences, enable "Launch at login".
+7. Start SwiftBar before ChituManager so the relay holds UDP 3000 first.
+
+### Configuration
+Environment variables (SwiftBar: right-click the plugin, then Set Environment Variables): `PRINTER_HOST`
+(default `100.64.0.10`), `PRINTER_ID` (default `0123456789abcdef`), `RELAY_PORT` (default `3000`).
+
+### Updating
+Copy the new `printer.5s.py` over the old one. Then `pkill -f "printer.5s.py relay"` so the new relay code is picked up,
+and refresh SwiftBar.
+
+### Troubleshooting
+- `🖨 offline`: check Tailscale is up and `nc -vz 100.64.0.10 3030` connects; check `docker logs elegoo-proxy` on the host.
+- Printer missing in ChituManager: run `pgrep -fl "printer.5s.py relay"`; if empty, refresh SwiftBar. Quit and restart ChituManager
+  after the relay is running.
+- No notifications: allow SwiftBar in System Settings, Notifications.
+- Camera doesn't open: check VLC is in `/Applications`; the printer allows only 2 video streams at once.
+- State names come from the SDCP spec and aren't all verified on this printer.
