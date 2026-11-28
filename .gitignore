@@ -1,1 +1,3 @@
 __pycache__/
+.build/
+mac/ElegooMenuBar/build/

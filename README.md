@@ -26,7 +26,32 @@ Allow incoming connections if macOS asks. Start SwiftBar before ChituManager. Th
 - Cmd 0 status: no IP.
 Use RTSP over TCP: `ffplay -rtsp_transport tcp rtsp://<tailnet IP>/video`. The proxy forwards TCP only.
 
-## Menu bar widget (macOS, SwiftBar)
+## Menu bar app (macOS, native)
+`mac/ElegooMenuBar` is a SwiftUI menu bar app that replaces the SwiftBar plugin: live status and progress, Pause/Resume/Stop,
+finish/stop/error notifications, a camera window (HLS from mediamtx on `:8890`) and the built-in UDP 3000 discovery relay
+for ChituManager. It keeps one WebSocket open instead of reconnecting every 5 s.
+
+```
+mac/ElegooMenuBar/build.sh
+open "mac/ElegooMenuBar/build/Elegoo Printer.app"   # or copy it to /Applications first
+```
+
+Extras: the panel shows the printer's slicer thumbnail (Cmd 321); clicking it opens a rotatable 3D view of the source
+STL/OBJ, found on the Mac by name. With "Keep a copy of files sent to the printer" on (default), the relay advertises
+`127.0.0.1` and the app forwards TCP 3030 to the proxy while saving uploads to
+`~/Library/Caches/net.tacmesh.elegoo-menubar/uploads` (kept until a newer upload replaces them). ChituManager then only
+reaches the printer while the app runs; turn the option off to advertise the proxy IP directly.
+
+Needs macOS 14+ and only the Xcode command line tools. Settings in the panel holds the printer list: name, host,
+Mainboard ID ("Detect ID" asks the host's discovery port), camera URL and an optional second stream URL per printer.
+Each printer gets its own card with status, controls and a "Printer info" section; "Launch at login" is there too.
+With several printers, upload capture applies to the first one. Remove the SwiftBar plugin and run
+`pkill -f "printer.5s.py relay"` when switching, otherwise you get every notification twice.
+The views avoid `@State` because the command line tools ship no SwiftUI macro plugin.
+Status: status display and discovery relay verified against the live printer; control buttons, notifications and the
+camera window are untested (see HANDOFF.md).
+
+## Menu bar widget (macOS, SwiftBar, superseded by the app above)
 `mac/printer.5s.py` is a SwiftBar plugin that refreshes every 5s. It shows `🖨 42% · 3h10m` while printing, the state
 when idle and `🖨 offline` if unreachable. The dropdown has file, layer, time left, UV LED temp and "Camera" (opens the mediamtx HLS page in the browser).
 It sends a notification when a print finishes, stops or errors. It also runs the discovery relay (see above).

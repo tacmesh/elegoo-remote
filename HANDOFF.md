@@ -46,16 +46,97 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
   and whether UDP from the printer to holonet is blocked (no root on holonet for tcpdump during the session).
 - The widgets' "Camera" item opens the HLS page in the browser. The README/old text about VLC is obsolete.
 
-## TODO for the Mac session
-- Build a native SwiftUI menu bar app (MenuBarExtra) replacing SwiftBar: same status/controls/notifications, built-in
-  video (AVPlayer for HLS from `:8890`, or VLCKit/MobileVLCKit for RTSP), and embed the UDP-3000 discovery relay
-  (Network.framework or BSD sockets; must bind UDP 3000 with SO_REUSEADDR/SO_REUSEPORT) so ChituManager still sees the printer.
-- Verify pause/resume/stop command codes on a test print.
-- Hardcoded: host 100.64.0.10, MainboardID above. Make configurable.
+## Mac session (2026-11-28): native app built
+- `mac/ElegooMenuBar` (SwiftPM, `build.sh` makes an ad-hoc signed `Elegoo Printer.app`): MenuBarExtra panel, persistent
+  WebSocket with Cmd 0 every 5 s, pause/resume/stop, notifications, AVPlayer camera window
+  (`http://<host>:8890/video/index.m3u8`), embedded UDP 3000 relay, host/MainboardID settings with "Detect ID", launch at login.
+- Verified live: connects and shows status; the Swift relay answers an `M99999` broadcast with the rewritten IP.
+- NOT verified: pause/resume/stop (an 8 h print was running again), notifications, launch at login, camera window
+  (`index.m3u8` gave no response and `NumberOfVideoStreamConnected` was still 5 of 2; the printer has not been power-cycled).
+- Added later the same day: job thumbnail + summary via Cmd 321 (`HistoryDetailList[0].Thumbnail`, fetched through the
+  proxy on 3030); "Printing model" window with a SceneKit view of the source STL found by Spotlight; inline camera in the
+  panel with a full-screen window; upload capture (`UploadCapture.swift`: loopback listener on 3030, relay advertises
+  127.0.0.1, multipart chunks reassembled by Uuid/Offset/TotalSize). Capture verified byte-exact against a fake printer
+  (`-host 127.0.0.1 -upstreamPort N -capturePort N`); NOT yet verified with a real ChituManager/CHITUBOX upload, and
+  the upload field names are from the SDCP spec as remembered. ChituManager does accept 127.0.0.1 (user confirmed it lists
+  the printer at that address); CHITUBOX gets its printer list from ChituManager (localhost IPC), not its own scan.
+- Tailnet node `pve` advertises `192.168.1.0/24` and the Mac accepts routes. A TCP connect to `192.168.1.50:3030`
+  succeeds from the Mac, but no data flows (WebSocket handshake and UDP 3000 discovery both time out), so the proxy is
+  still required. ChituManager opens such direct connections too (from Cmd 1 `MainboardIP`); they are dead ends.
+- Multi-printer: settings hold a list (`printers` in UserDefaults, JSON: name, host, mainboardID, camera, camera2); one
+  card per printer, the relay answers discovery for every host, capture stands in for the first printer only (clients
+  always use port 3030 on one local address). Each extra printer needs its own reachable host, i.e. its own proxy
+  instance on another IP, since `proxy.py` serves one printer. Tested only with the same printer entered twice.
+- Also added: optional second stream URL per printer (anything AVPlayer plays over HTTP) with a Main/Second switch, and a
+  "Printer info" section built from Cmd 1 attributes.
+- After the current print: (1) send a file and check it lands in the uploads cache, (2) power-cycle and test the camera,
+  (3) verify pause/resume/stop on a test print.
+- The printer's files are encrypted CTB (magic `0x12FD0107`), served at `http://<host>:3030/media/mmcblk0p3/<name>` with
+  Range support. Nothing decodes the captured file yet; a sliced 3D view (with supports) needs a CTB decoder.
+- Build notes: with only the command line tools, `swift build` needs `--build-system native`, and `@State` fails to compile
+  (missing SwiftUIMacros plugin), so view state lives in small ObservableObjects.
+- Still open: power-cycle the printer between prints and run the camera test above; verify Cmd 129/130/131 on a test print;
+  the app does not send Cmd 386 before playing, add that if mediamtx still gets no media.
 
-## TODO for the Windows session
-- Run `windows/printer_tray.py` and fix whatever breaks (pystray menu callbacks signature, MessageBoxW flags, notifications).
-- Check ChituManager on Windows also needs the relay (script binds UDP 3000; skips silently if the port is taken).
+## Handover: Windows tray app with the same features as the Mac app
+Goal: bring `windows/` to feature parity with `mac/ElegooMenuBar`. Read the Swift sources first; they are the reference
+implementation (about 1,300 lines) and every protocol detail below is already working there.
+
+### Starting point
+- `windows/printer_tray.py` (pystray + Pillow, ~190 lines): single printer from env vars, one new WebSocket per poll,
+  status menu, pause/resume/stop, browser camera link, notifications, discovery relay. **Never run on Windows.**
+- It has none of: multi-printer, thumbnail, 3D view, embedded video, upload capture, printer info, settings UI.
+- A pystray menu cannot hold a progress bar, image or video. Parity needs a real window that opens from the tray icon.
+  Recommendation: rewrite in **PySide6** (QSystemTrayIcon + a frameless popup widget anchored to the tray, QtMultimedia
+  for HLS, QtNetwork or plain sockets, Qt3D or pyqtgraph.opengl for the mesh), packaged with PyInstaller. A C#/WinUI app
+  is the alternative if a native look matters more than reusing the Python protocol code. Decide with the user first.
+
+### Features to match (Mac file to read for each)
+1. **Printer list** (`PrinterModel.swift`: `PrinterConfig`, `PrinterStore`): name, host, mainboardID, camera, camera2;
+   add/remove/apply in a settings section; "Detect ID" sends `M99999` to `<host>:3000` and reads `Data.MainboardID`/`Name`.
+   Store as JSON under `%APPDATA%`. Default entry: host `100.64.0.10`, ID `0123456789abcdef`,
+   camera `http://100.64.0.10:8890/video/index.m3u8`.
+2. **Connection** (`SDCP.swift`): one persistent WebSocket per printer to `ws://<host>:3030/websocket`, Cmd 0 every 5 s,
+   Cmd 1 on connect; reconnect after 12 s of silence. Match replies to requests by `Data.RequestID`. Status frames carry
+   `Status`, attribute frames `Attributes`, command replies `Data.Data` (with `Ack`).
+3. **Card per printer** (`App.swift` `PrinterCard`): state dot and name, thumbnail, filename, job summary, progress bar,
+   percent, time left (`TotalTicks - CurrentTicks`, ms), layer, UV temp, error code; Pause (129) / Resume (131) /
+   Stop (130, behind a confirm dialog). Tray tooltip/icon: the active print closest to finishing, "+N" for more.
+4. **Notifications** on active→Complete (9), active→Idle/Stopped (0/8), and a new non-zero `ErrorNumber`; include the
+   printer name. Active = status not in {0, 8, 9}.
+5. **Thumbnail and job summary** (`Printer.loadJob`): on a new `PrintInfo.TaskId` send Cmd 321 `{"Id":[taskId]}`; reply has
+   `HistoryDetailList[0].Thumbnail` (URL with the LAN IP: swap the host for the configured one; it is a 400x300 32-bit
+   top-down BMP) and `SliceInformation` (`layer_height`, `volume` ml, `weight` g).
+6. **Printer info section** (`Printer.info`): rows from Cmd 1 attributes: BrandName+MachineName, Name, FirmwareVersion,
+   ProtocolVersion, Resolution, XYZsize, MainboardIP, NetworkStatus, MainboardID, RemainingMemory (bytes),
+   UsbDiskStatus, SupportFileType, CameraStatus, NumberOfVideoStreamConnected/MaximumVideoStreamAllowed,
+   `Status.ReleaseFilm` of `ReleaseFilmMax`, DevicesStatus (all values 1 = OK).
+7. **Camera** (`App.swift` `CameraState`, `CameraView`): Camera button plays the HLS URL inline in the popup; "Full screen"
+   moves the same player to a separate window; Main/Second switch when `camera2` is set; stop the stream when the popup
+   or window closes (the printer allows only 2 streams). On Windows libVLC (python-vlc) could also play RTSP directly,
+   which the Mac player cannot.
+8. **3D model view** (`ModelPreview.swift`): print files are named `<model>.stl_<settings>.ctb`; find `<model>.stl` on the
+   PC (Windows Search / Everything / a few user folders, newest wins), show it rotatable, fall back to the enlarged
+   thumbnail, offer "Choose model…". STL axes vary: centre the mesh and start from a three-quarter camera, do not assume Z-up.
+9. **Discovery relay** (`DiscoveryRelay.swift`): bind UDP 3000 with SO_REUSEADDR; on `M99999` ask every printer host in
+   parallel (3 s timeout) and send each reply back to the asker as its own datagram. Skip loopback hosts.
+10. **Upload capture** (`UploadCapture.swift`): listen on `127.0.0.1:3030`, forward bytes both ways to the first printer's
+    host, and in relay replies for that host replace `"<host>"` with `"127.0.0.1"`. Sniff the client side: for
+    `POST …upload…` requests parse the multipart body (fields `Uuid`, `Offset`, `TotalSize`, file part with `filename`),
+    write chunks at their offset, finish when written == TotalSize, keep the new file plus whatever is printing. Stop
+    sniffing on `Upgrade` or `Transfer-Encoding` headers. Toggle in settings; needs a ChituManager restart to take effect.
+11. **Launch at login**: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+
+### Known state and traps (same for Windows)
+- Unverified everywhere: Cmd 129/130/131, the upload field names with a real upload, notifications end to end, camera
+  (stream counter stuck at 5 of 2 until the printer is power-cycled; see "OPEN PROBLEM: camera").
+- Do not send control commands or power-cycle during a print. Cmd 0, 1 and 321 are read-only and safe.
+- The printer's LAN IP is not usable from tailnet clients even where a subnet route makes TCP connect succeed.
+- Does ChituManager on Windows accept `127.0.0.1` as the printer address, and does it also discover by broadcast only?
+  Unknown; check first. Windows Firewall will prompt for UDP 3000 and TCP 3030.
+- Test capture without touching the printer: point the app at a fake HTTP server (see the Mac test flags
+  `-printers`, `-upstreamPort`, `-capturePort` in `UploadCapture.swift` / `PrinterModel.swift`) and compare MD5s.
+- Not built on the Mac either: decoding the captured encrypted CTB (magic `0x12FD0107`) for a sliced 3D view.
 
 ## Holonet housekeeping
 - Repo clone on holonet: `/home/adamfromthef/holonet-stack/elegoo-proxy`; update = `git pull && docker compose up -d --build`.
