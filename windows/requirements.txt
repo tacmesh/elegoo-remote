@@ -1,2 +1,2 @@
-pystray
-Pillow
+PySide6>=6.7
+numpy

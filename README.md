@@ -25,7 +25,7 @@ Elegoo's SDCP printers (Saturn 4 Ultra, Mars 5 Ultra and similar) only work on t
 | **Menu bar app** (`mac/ElegooMenuBar`) | Your Mac | Live status, controls, notifications, camera, and the local discovery relay that makes ChituManager see the printer |
 | **Mock printer** (`tools/mock_printer.py`) | Anywhere | A virtual printer for demos and testing, no hardware needed |
 
-A basic Windows tray app (`windows/printer_tray.py`) is included too; see [Other clients](#other-clients).
+A Windows tray app with the same features (`windows/`) is included too; see [Windows tray app](#windows-tray-app).
 
 ## Menu bar app features
 
@@ -176,11 +176,36 @@ Tested with one printer: Saturn 4 Ultra, firmware V1.5.3, SDCP V3.0.0.
 - **Camera shows nothing**: see the camera note above; `HANDOFF.md` has the full diagnosis.
 - **No notifications**: allow "Elegoo Printer" in System Settings, Notifications.
 
-## Other clients
+## Windows tray app
 
-- **Windows tray app**: `windows/printer_tray.py` (pystray + Pillow). Single printer, status menu, Pause/Resume/Stop,
-  camera link, notifications and the discovery relay. `pip install -r windows/requirements.txt`, then
-  `pythonw windows/printer_tray.py`. Not yet run on Windows; `HANDOFF.md` describes the plan to bring it to parity.
+`windows/` holds the same app for Windows 10 and 11 (Python with PySide6): a tray icon that shows the progress of the
+print closest to finishing, and a panel with everything listed under [Menu bar app features](#menu-bar-app-features).
+The camera also plays RTSP addresses, not only HLS.
+
+Run it from source (Python 3.10 or later):
+
+```
+cd windows
+py -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\pythonw printer_tray.py
+```
+
+Or build a copy that needs no Python: `powershell -ExecutionPolicy Bypass -File windows\build.ps1` makes
+`windows\dist\Elegoo Printer\Elegoo Printer.exe`.
+
+- Windows hides new tray icons: open the `^` overflow next to the clock and drag the ring icon onto the taskbar.
+  The panel opens by itself on the first run, while no printer is set up.
+- Setup is the same as on the Mac: **Settings**, **Add printer**, host, **Detect ID**, **Apply**.
+- Allow the app through Windows Firewall when asked (the discovery relay listens on UDP 3000).
+- Settings are in `%APPDATA%\elegoo-bridge\settings.json`; the log and the copies of sent files are in
+  `%LOCALAPPDATA%\elegoo-bridge`.
+- To try it without a printer, start `tools\mock_printer.py` and run
+  `python printer_tray.py --show --printers "[{\"host\": \"127.0.0.1:3031\", \"mainboardID\": \"mock000000000001\"}]"`.
+
+Tested against the mock printer only. Not yet tried: a real printer, and whether ChituManager on Windows finds the
+printer through the discovery relay and accepts `127.0.0.1` as its address. If it does not, turn off "Keep a copy of
+files sent to the printer".
 
 ## Development
 

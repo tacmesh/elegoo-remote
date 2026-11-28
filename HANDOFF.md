@@ -15,8 +15,7 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
   Mac needs a local relay that listens on UDP 3000 and relays `M99999` to holonet. **User confirmed this works on the
   Mac.** The relay now lives in the menu bar app; the original SwiftBar plugin (`mac/printer.5s.py`) was removed from
   the repo once the app replaced it (last present in commit `4d52ff2`).
-- `windows/printer_tray.py`: pystray tray app, same features. Protocol code verified from Linux against the live printer;
-  the GUI part has never been run on Windows.
+- `windows/`: tray app, since rewritten in PySide6 (see "Windows session" below).
 
 ## SDCP facts learned (V3, WebSocket ws://<host>:3030/websocket)
 - Request: `{"Id":uuid,"Topic":"sdcp/request/<MainboardID>","Data":{"Cmd":N,"Data":{},"RequestID":uuid,"MainboardID":..,"TimeStamp":..,"From":0}}`.
@@ -77,20 +76,30 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
 - Still open: power-cycle the printer between prints and run the camera test above; verify Cmd 129/130/131 on a test print;
   the app does not send Cmd 386 before playing, add that if mediamtx still gets no media.
 
-## Handover: Windows tray app with the same features as the Mac app
-Goal: bring `windows/` to feature parity with `mac/ElegooMenuBar`. Read the Swift sources first; they are the reference
-implementation (about 1,300 lines) and every protocol detail below is already working there.
+## Windows session (2026-11-28): tray app rewritten in PySide6
+- `windows/elegoo_tray/` replaces the old pystray script; `windows/printer_tray.py` is now only the launcher. All 11
+  features of the list below are in. Modules: `sdcp.py` (messages, status model), `relay.py`, `capture.py` (these three
+  have no Qt and can be tested alone), `store.py` (QWebSocket per printer, settings file), `ui.py` (panel, cards,
+  settings), `camera.py` (QMediaPlayer, external window), `model.py` (STL/OBJ loader, OpenGL view), `winutil.py`
+  (rounded corners, Run key), `app.py` (tray icon, arguments). `build.ps1` makes a PyInstaller folder (about 170 MB).
+- Verified on Windows 11 against `tools/mock_printer.py`, from source and as the built exe: status, thumbnail, job
+  summary, printer info, tabs for two printers, pause/resume/stop with the in-panel confirmation (including a refused
+  command), the "Print stopped" notification being raised, Detect ID, applying settings, panel placement above the
+  tray icon and closing on focus loss, the Run key for launch at login.
+- Verified with stand-ins: upload capture byte-exact against a fake HTTP printer (three chunks, keep-alive connection);
+  the relay against a fake UDP printer (address rewritten, one datagram per host); HLS playback in the panel and in
+  the camera window with a public test stream; the 3D view with a generated STL, text STL and OBJ.
+- NOT verified: anything with the real printer; ChituManager on Windows (broadcast-only discovery? accepts 127.0.0.1?);
+  how the Windows notification looks; RTSP playback (QtMultimedia's FFmpeg backend should play it, no stream to test).
+- Differences from the Mac app: the 3D view finds the model with Everything's `es.exe` if it is on PATH, else by walking
+  the user's home folder for up to 20 s (no Windows Search query); toggling upload capture off leaves the loopback
+  listener running, as on the Mac.
+- Test options: `--show`, `--printers JSON`, `--relay-port`, `--capture-port`, `--upstream-port`, `--screenshots DIR`.
+- Traps met: a UDP socket on Windows raises ConnectionResetError on the next read after a reply could not be delivered
+  (handled in the relay loop); `QWidget.grab()` does not capture the video surface, so count frames on the video sink
+  instead when testing.
 
-### Starting point
-- `windows/printer_tray.py` (pystray + Pillow, ~190 lines): single printer from env vars, one new WebSocket per poll,
-  status menu, pause/resume/stop, browser camera link, notifications, discovery relay. **Never run on Windows.**
-- It has none of: multi-printer, thumbnail, 3D view, embedded video, upload capture, printer info, settings UI.
-- A pystray menu cannot hold a progress bar, image or video. Parity needs a real window that opens from the tray icon.
-  Recommendation: rewrite in **PySide6** (QSystemTrayIcon + a frameless popup widget anchored to the tray, QtMultimedia
-  for HLS, QtNetwork or plain sockets, Qt3D or pyqtgraph.opengl for the mesh), packaged with PyInstaller. A C#/WinUI app
-  is the alternative if a native look matters more than reusing the Python protocol code. Decide with the user first.
-
-### Features to match (Mac file to read for each)
+## Reference: features of the Windows app (Mac file to read for each)
 1. **Printer list** (`PrinterModel.swift`: `PrinterConfig`, `PrinterStore`): name, host, mainboardID, camera, camera2;
    add/remove/apply in a settings section; "Detect ID" sends `M99999` to `<host>:3000` and reads `Data.MainboardID`/`Name`.
    Store as JSON under `%APPDATA%`. The list starts empty; the camera URL is `http://<host>:8890/video/index.m3u8`.

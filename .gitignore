@@ -1,6 +1,10 @@
 __pycache__/
 .build/
 mac/ElegooMenuBar/build/
+.venv/
+windows/build/
+windows/dist/
+windows/*.spec
 .env
 printer*.env
 !printer.env.example
