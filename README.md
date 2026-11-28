@@ -25,3 +25,9 @@ Status: the Mac relay is untested.
 - WebSocket Cmd 386 (video): `VideoUrl` = `rtsp://<LAN IP>:554/video`.
 - Cmd 0 status: no IP.
 Use RTSP over TCP: `ffplay -rtsp_transport tcp rtsp://<tailnet IP>/video`. The proxy forwards TCP only.
+
+## Menu bar widget (macOS, SwiftBar)
+`mac/printer.5s.py` is a SwiftBar plugin (refreshes every 5s): shows `🖨 42% · 3h10m` while printing, state when idle,
+and a dropdown with file, layer, time left and UV LED temperature. Install SwiftBar (`brew install --cask swiftbar`),
+copy the file into its plugin folder, `chmod +x`. Override with env `PRINTER_HOST` / `PRINTER_ID` if needed.
+State names are from the SDCP spec and not all verified on this printer.
