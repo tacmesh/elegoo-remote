@@ -1,0 +1,20 @@
+# Pulls the printer's UDP-only RTSP video and re-serves it to tailnet clients over TCP.
+rtsp: yes
+rtspAddress: 100.64.0.10:8556
+protocols: [tcp]
+hls: yes
+hlsAddress: 100.64.0.10:8890
+hlsAlwaysRemux: no
+webrtc: no
+rtmp: no
+srt: no
+api: no
+metrics: no
+pprof: no
+playback: no
+paths:
+  video:
+    source: rtsp://192.168.1.50:554/video
+    rtspTransport: udp
+    sourceOnDemand: yes
+    sourceOnDemandCloseAfter: 15s

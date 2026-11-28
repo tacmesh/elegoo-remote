@@ -61,12 +61,26 @@ def fetch():
     return request(0, want="Status")
 
 
-def camera():
-    """Enable the printer's video stream and open it in VLC (RTSP over TCP)."""
-    r = request(386, {"Enable": 1}, want="Data")
-    url = f"rtsp://{HOST}:554/video"
-    vlc = "/Applications/VLC.app/Contents/MacOS/VLC"
-    os.execv(vlc, [vlc, "--rtsp-tcp", url]) if os.path.exists(vlc) else os.system(f"open '{url}'")
+CAMERA_URL = os.environ.get("CAMERA_URL", f"http://{HOST}:8890/video")  # mediamtx HLS page
+CTL = {"pause": (129, "Pause print?", False), "resume": (131, "Resume print?", False),
+       "stop": (130, "Stop and cancel the current print? This cannot be undone.", True)}
+
+
+def control(name):
+    """Send an SDCP pause/resume/stop command. Stop asks for confirmation first."""
+    cmd, question, confirm = CTL[name]
+    if confirm:
+        r = os.popen("osascript -e " + json.dumps(
+            f'display dialog {json.dumps(question)} buttons {{"Cancel", "Stop print"}} default button "Cancel" '
+            'with icon caution')).read()
+        if "Stop print" not in r:
+            return
+    try:
+        resp = request(cmd, {}, want="Data")
+        ok = resp.get("Ack") == 0
+    except Exception as e:
+        ok, resp = False, str(e)
+    notify("Printer", f"{name.capitalize()} {'sent' if ok else 'failed: ' + str(resp)}")
 
 
 def notify(title, msg):
@@ -144,8 +158,8 @@ def ensure_relay():
 if len(sys.argv) > 1 and sys.argv[1] == "relay":
     relay()
     sys.exit()
-if len(sys.argv) > 1 and sys.argv[1] == "camera":
-    camera()
+if len(sys.argv) > 2 and sys.argv[1] == "ctl" and sys.argv[2] in CTL:
+    control(sys.argv[2])
     sys.exit()
 ensure_relay()
 
@@ -158,23 +172,38 @@ try:
     active = p.get("Status") not in (0, 8, 9, None)
     pct = int(100 * cur / tot) if tot else 0
     left = hms(p.get("TotalTicks", 0) - p.get("CurrentTicks", 0))
-    if active:
-        print(f"🖨 {pct}% · {left} | font=Menlo size=12")
-    else:
-        print(f"🖨 {state} | font=Menlo size=12")
-    print("---")
-    print(f"State: {state}")
-    if p.get("Filename"):
-        print(f"File: {p['Filename']}")
-    print(f"Layer: {cur}/{tot} ({pct}%)")
-    if active:
-        print(f"Time left: {left}")
+    me = os.path.abspath(sys.argv[0])
+    color = {3: "#34C759", 4: "#34C759", 2: "#34C759", 1: "#34C759", 6: "#FF9F0A", 5: "#FF9F0A",
+             8: "#FF3B30", 7: "#FF3B30", 9: "#0A84FF"}.get(p.get("Status"), "#8E8E93")
     if p.get("ErrorNumber"):
-        print(f"Error: {p['ErrorNumber']} | color=red")
-    print(f"UV LED temp: {st.get('TempOfUVLED', 0):.1f}°C")
+        color = "#FF3B30"
+    if active:
+        print(f"{pct}% · {left} | sfimage=printer.fill sfcolor={color}")
+    else:
+        print(f"{state} | sfimage=printer.fill sfcolor={color}")
     print("---")
-    print(f"Open camera (VLC) | bash={os.path.abspath(sys.argv[0])} param1=camera terminal=false")
+    print(f"{state} | size=15 color={color}")
+    if p.get("Filename"):
+        print(f"{p['Filename'][:48]} | size=11 color=gray")
+    filled = round(20 * pct / 100)
+    print(f"{'█' * filled}{'░' * (20 - filled)}  {pct}% | font=Menlo size=12 color={color}")
+    print(f"Layer {cur} / {tot} | sfimage=square.stack.3d.up")
+    if active:
+        print(f"{left} remaining | sfimage=clock")
+    if p.get("ErrorNumber"):
+        print(f"Error code {p['ErrorNumber']} | sfimage=exclamationmark.triangle color=red")
+    print(f"UV LED {st.get('TempOfUVLED', 0):.1f}°C | sfimage=thermometer.medium")
+    print("---")
+    btn = f"bash={me} terminal=false refresh=true"
+    if p.get("Status") == 6:
+        print(f"Resume | sfimage=play.fill {btn} param1=ctl param2=resume")
+    elif active:
+        print(f"Pause | sfimage=pause.fill {btn} param1=ctl param2=pause")
+    if p.get("Status") not in (0, 8, 9, None):
+        print(f"Stop print… | sfimage=stop.fill sfcolor=red {btn} param1=ctl param2=stop")
+    print("---")
+    print(f"Camera | sfimage=video.fill href={CAMERA_URL}")
 except Exception as e:
-    print("🖨 offline | color=gray")
+    print("offline | sfimage=printer.fill sfcolor=gray")
     print("---")
     print(f"{HOST}: {e}")
