@@ -14,7 +14,7 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
 - ChituManager (Mac) discovers printers by UDP **broadcast** only, no manual add. Broadcasts don't cross Tailscale, so the
   Mac needs a local relay that listens on UDP 3000 and relays `M99999` to holonet. **User confirmed this works on the
   Mac.** The relay now lives in the menu bar app; the original SwiftBar plugin (`mac/printer.5s.py`) was removed from
-  the repo once the app replaced it (last present in commit `4d52ff2`).
+  the repo once the app replaced it (see the commit "Remove the SwiftBar plugin").
 - `windows/`: tray app, since rewritten in PySide6 (see "Windows session" below).
 
 ## SDCP facts learned (V3, WebSocket ws://<host>:3030/websocket)
@@ -89,7 +89,10 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
 - Verified with stand-ins: upload capture byte-exact against a fake HTTP printer (three chunks, keep-alive connection);
   the relay against a fake UDP printer (address rewritten, one datagram per host); HLS playback in the panel and in
   the camera window with a public test stream; the 3D view with a generated STL, text STL and OBJ.
-- NOT verified: anything with the real printer; ChituManager on Windows (broadcast-only discovery? accepts 127.0.0.1?);
+- With the real printer (through the holonet proxy): connects and shows status. A print was running, so no controls
+  were sent. The camera gave no video: `index.m3u8` answered 404 after 10 s and the stream counter still read 5 of 2
+  (see "OPEN PROBLEM: camera"; the printer has not been power-cycled yet).
+- NOT verified: controls and camera on the real printer; ChituManager on Windows (broadcast-only discovery? accepts 127.0.0.1?);
   how the Windows notification looks; RTSP playback (QtMultimedia's FFmpeg backend should play it, no stream to test).
 - Differences from the Mac app: the 3D view finds the model with Everything's `es.exe` if it is on PATH, else by walking
   the user's home folder for up to 20 s (no Windows Search query); toggling upload capture off leaves the loopback
@@ -159,6 +162,5 @@ printer's LAN IP over Tailscale. Do NOT change Tailscale settings/routing on hol
   (see `.env.example`), and passes them to mediamtx as `MTX_*` overrides. **Create `.env` on holonet before the next
   `git pull && docker compose up -d --build`**, or compose stops with "set PRINTER_IP in .env". The MTX_* override
   names are from the mediamtx docs and have not been run yet.
-- Repo clone on holonet: `/home/adamfromthef/holonet-stack/elegoo-proxy`; update = `git pull && docker compose up -d --build`.
-- Repo is private under the `tacmesh` org. Commits made from holonet by account `tacmeshnet`.
+- Update the clone on holonet with `git pull && docker compose up -d --build`.
 - The holonet printer job running during the session was an 8 hour print; avoid restarting the printer or sending control commands mid-print.

@@ -1,6 +1,7 @@
 # elegoo-bridge
 
-Use an Elegoo resin printer from anywhere on your Tailscale network, with a menu bar app that shows what it is doing.
+Use an Elegoo resin printer from anywhere on your Tailscale network, with a menu bar app (macOS) or tray app (Windows)
+that shows what it is doing.
 
 <p>
   <img src="docs/images/demo.gif" width="320" alt="Panel while printing: pause with confirmation, resume, switching printers">
@@ -23,9 +24,8 @@ Elegoo's SDCP printers (Saturn 4 Ultra, Mars 5 Ultra and similar) only work on t
 | **Proxy** (`proxy.py`, Docker) | A machine on the printer's LAN that is also on your tailnet | Exposes the printer on that machine's tailnet IP: control and uploads (TCP 3030), discovery (UDP 3000) |
 | **Camera relay** (mediamtx, Docker) | Same machine | Pulls the printer's UDP video and re-serves it as HLS and RTSP over TCP |
 | **Menu bar app** (`mac/ElegooMenuBar`) | Your Mac | Live status, controls, notifications, camera, and the local discovery relay that makes ChituManager see the printer |
+| **Tray app** (`windows/`) | Your Windows PC | The same as the menu bar app; see [Windows tray app](#windows-tray-app) |
 | **Mock printer** (`tools/mock_printer.py`) | Anywhere | A virtual printer for demos and testing, no hardware needed |
-
-A Windows tray app with the same features (`windows/`) is included too; see [Windows tray app](#windows-tray-app).
 
 ## Menu bar app features
 
@@ -182,6 +182,11 @@ Tested with one printer: Saturn 4 Ultra, firmware V1.5.3, SDCP V3.0.0.
 print closest to finishing, and a panel with everything listed under [Menu bar app features](#menu-bar-app-features).
 The camera also plays RTSP addresses, not only HLS.
 
+<p>
+  <img src="docs/images/windows-panel.png" width="320" alt="Windows panel with two printers">
+  <img src="docs/images/windows-printer-info.png" width="320" alt="Windows panel with the printer info section open">
+</p>
+
 Run it from source (Python 3.10 or later):
 
 ```
@@ -203,17 +208,21 @@ Or build a copy that needs no Python: `powershell -ExecutionPolicy Bypass -File 
 - To try it without a printer, start `tools\mock_printer.py` and run
   `python printer_tray.py --show --printers "[{\"host\": \"127.0.0.1:3031\", \"mainboardID\": \"mock000000000001\"}]"`.
 
-Tested against the mock printer only. Not yet tried: a real printer, and whether ChituManager on Windows finds the
+It connects to a real Saturn 4 Ultra through the proxy and shows its status; everything else was tested against the
+mock printer. Not yet tried: controls and the camera on a real printer, and whether ChituManager on Windows finds the
 printer through the discovery relay and accepts `127.0.0.1` as its address. If it does not, turn off "Keep a copy of
 files sent to the printer".
 
 ## Development
 
-- `HANDOFF.md`: protocol notes (SDCP commands, what the printer reports), open problems and the Windows handover.
-- The app builds with `swift build --build-system native` and the command line tools alone. Its views avoid `@State`
+- `HANDOFF.md`: working notes from the sessions that built this: protocol details (SDCP commands, what the printer
+  reports), open problems, and what was and was not verified on each platform.
+- The Mac app builds with `swift build --build-system native` and the command line tools alone. Its views avoid `@State`
   because those tools ship no SwiftUI macro plugin.
 - The README pictures are rendered by the app itself from two mock printers:
-  `ElegooMenuBar --screenshots docs/images -printers '<hex JSON>' -captureUploads NO`.
+  `ElegooMenuBar --screenshots docs/images -printers '<hex JSON>' -captureUploads NO`, and on Windows
+  `python printer_tray.py --screenshots <folder> --printers "<JSON>"`.
+- The Windows app's `sdcp.py`, `relay.py` and `capture.py` use no Qt and can be exercised on their own.
 
 ## License
 
