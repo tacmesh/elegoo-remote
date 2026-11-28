@@ -29,7 +29,8 @@ def frames(buf):
         i += n
 
 
-def fetch():
+def request(cmd, data=None, want=None):
+    """Send an SDCP command over the WebSocket; return first JSON frame containing key `want`."""
     s = socket.create_connection((HOST, 3030), 4)
     s.settimeout(4)
     k = base64.b64encode(os.urandom(16)).decode()
@@ -40,7 +41,7 @@ def fetch():
         hs += s.recv(4096)
     buf = hs.split(b"\r\n\r\n", 1)[1]
     d = json.dumps({"Id": uuid.uuid4().hex, "Topic": "sdcp/request/" + MID,
-                    "Data": {"Cmd": 0, "Data": {}, "RequestID": uuid.uuid4().hex,
+                    "Data": {"Cmd": cmd, "Data": data or {}, "RequestID": uuid.uuid4().hex,
                              "MainboardID": MID, "TimeStamp": int(time.time()), "From": 0}}).encode()
     m = os.urandom(4)
     hdr = bytes([0x81, 0x80 | len(d)]) if len(d) < 126 else bytes([0x81, 0xFE]) + struct.pack(">H", len(d))
@@ -49,11 +50,50 @@ def fetch():
     while time.time() < end:
         for t in frames(buf):
             j = json.loads(t)
-            if "Status" in j:
+            if want in j or (want == "Data" and j.get("Data", {}).get("Cmd") == cmd):
                 s.close()
-                return j["Status"]
+                return j[want] if want in j else j["Data"]["Data"]
         buf += s.recv(65536)
-    raise TimeoutError("no status")
+    raise TimeoutError("no reply")
+
+
+def fetch():
+    return request(0, want="Status")
+
+
+def camera():
+    """Enable the printer's video stream and open it in VLC (RTSP over TCP)."""
+    r = request(386, {"Enable": 1}, want="Data")
+    url = f"rtsp://{HOST}:554/video"
+    vlc = "/Applications/VLC.app/Contents/MacOS/VLC"
+    os.execv(vlc, [vlc, "--rtsp-tcp", url]) if os.path.exists(vlc) else os.system(f"open '{url}'")
+
+
+def notify(title, msg):
+    os.system("osascript -e " + json.dumps(f'display notification {json.dumps(msg)} with title {json.dumps(title)} sound name "Glass"'))
+
+
+STATE_FILE = os.path.expanduser("~/Library/Caches/elegoo-printer-last.json")
+
+
+def check_transition(p):
+    """Notify when a print goes from active to complete/stopped, or a new error appears."""
+    try:
+        last = json.load(open(STATE_FILE))
+    except Exception:
+        last = None
+    cur = {"status": p.get("Status"), "err": p.get("ErrorNumber", 0), "file": p.get("Filename", "")}
+    if last:
+        was_active = last["status"] not in (0, 8, 9, None)
+        name = cur["file"] or last["file"]
+        if was_active and cur["status"] == 9:
+            notify("Print finished", name)
+        elif was_active and cur["status"] in (0, 8):
+            notify("Print stopped", name)
+        elif cur["err"] and cur["err"] != last["err"]:
+            notify("Printer error", f"code {cur['err']} - {name}")
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    json.dump(cur, open(STATE_FILE, "w"))
 
 
 def hms(ms):
@@ -61,9 +101,14 @@ def hms(ms):
     return f"{s // 3600}h{s % 3600 // 60:02d}m"
 
 
+if len(sys.argv) > 1 and sys.argv[1] == "camera":
+    camera()
+    sys.exit()
+
 try:
     st = fetch()
     p = st.get("PrintInfo", {})
+    check_transition(p)
     state = STATES.get(p.get("Status"), f"state {p.get('Status')}")
     cur, tot = p.get("CurrentLayer", 0), p.get("TotalLayer", 0)
     active = p.get("Status") not in (0, 8, 9, None)
@@ -83,6 +128,8 @@ try:
     if p.get("ErrorNumber"):
         print(f"Error: {p['ErrorNumber']} | color=red")
     print(f"UV LED temp: {st.get('TempOfUVLED', 0):.1f}°C")
+    print("---")
+    print(f"Open camera (VLC) | bash={os.path.abspath(sys.argv[0])} param1=camera terminal=false")
 except Exception as e:
     print("🖨 offline | color=gray")
     print("---")
