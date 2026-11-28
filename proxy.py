@@ -1,7 +1,29 @@
 import asyncio, json, logging, os, socket
 
+import ipaddress, time
+
 PRINTER = os.environ["PRINTER_IP"]   # the printer's LAN address
-BIND = os.environ["BIND_IP"]         # this host's tailnet address
+
+
+def tailnet_ip():
+    """This machine's Tailscale address, found by asking the kernel which source it would use to reach Tailscale."""
+    while True:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("100.100.100.100", 53))
+                ip = s.getsockname()[0]
+            if ipaddress.ip_address(ip) in ipaddress.ip_network("100.64.0.0/10"):
+                return ip
+        except OSError:
+            pass
+        print("waiting for Tailscale to come up", flush=True)
+        time.sleep(2)
+
+
+# BIND_IP=auto is for a container that shares a Tailscale sidecar's network (docker-compose.sidecar.yml).
+BIND = os.environ["BIND_IP"]         # this host's tailnet address, or "auto"
+if BIND == "auto":
+    BIND = tailnet_ip()
 PUBLIC = os.environ.get("PUBLIC_IP", BIND)
 TCP_PORTS = [int(p) for p in os.environ.get("TCP_PORTS", "3030").split(",") if p]
 UDP_PORT = int(os.environ.get("UDP_PORT", "3000"))

@@ -80,7 +80,32 @@ docker compose up -d --build
 Both containers use host networking and listen only on the tailnet IP. Check from another tailnet device with
 `nc -vz <tailnet IP> 3030`.
 
-One proxy serves one printer. A second printer needs a second proxy on another IP, because clients always use port 3030.
+#### More than one printer
+
+ChituManager always talks to port 3030, so every printer needs its own IP address. The first printer uses the server's
+own tailnet IP as above. Each additional printer gets a small Tailscale container that joins your tailnet as a separate
+device, with its own proxy:
+
+```
+cp printer.env.example printer2.env     # PRINTER_IP, TS_HOSTNAME, TS_AUTHKEY (from the Tailscale admin console)
+docker compose -p printer2 -f docker-compose.sidecar.yml --env-file printer2.env up -d --build
+```
+
+Find the new device's address with `docker compose -p printer2 -f docker-compose.sidecar.yml exec tailscale tailscale ip -4`
+and add it as another printer in the app. The server's own Tailscale setup is not touched.
+
+For that printer's camera, add a path to `mediamtx.yml` next to `video` and restart the main stack; the stream is then
+at `http://<server tailnet IP>:8890/video2/index.m3u8`:
+
+```yaml
+  video2:
+    source: rtsp://<second printer LAN IP>:554/video
+    rtspTransport: udp
+    sourceOnDemand: yes
+    sourceOnDemandCloseAfter: 15s
+```
+
+This multi-printer server setup has not been run on real hardware yet; the proxy part is tested against the mock printer.
 
 ### 2. Menu bar app (macOS 14 or later)
 

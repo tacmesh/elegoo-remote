@@ -137,6 +137,15 @@ implementation (about 1,300 lines) and every protocol detail below is already wo
   `-printers`, `-upstreamPort`, `-capturePort` in `UploadCapture.swift` / `PrinterModel.swift`) and compare MD5s.
 - Not built on the Mac either: decoding the captured encrypted CTB (magic `0x12FD0107`) for a sliced 3D view.
 
+## Multi-printer on the server (prepared, not deployed)
+- `docker-compose.sidecar.yml` + `printer.env.example`: one Tailscale sidecar container (kernel mode, own tailnet device)
+  plus a proxy sharing its network per additional printer; run with `-p <name> --env-file <name>.env`.
+- `proxy.py` accepts `BIND_IP=auto`: it waits for a 100.64.0.0/10 source address and binds to it. Tested on the Mac
+  against the mock printer (status and rewritten discovery through the proxy). The sidecar compose file itself is untested.
+- Camera for extra printers stays on the host-network mediamtx (one more path in `mediamtx.yml`): RTP over UDP from the
+  printer would not find its way back into a bridged container.
+- On the Mac side, upload capture still covers only the first printer in the app's list.
+
 ## Holonet housekeeping
 - Addresses are no longer in the repo: `docker-compose.yml` reads `PRINTER_IP` and `BIND_IP` from a git-ignored `.env`
   (see `.env.example`), and passes them to mediamtx as `MTX_*` overrides. **Create `.env` on holonet before the next

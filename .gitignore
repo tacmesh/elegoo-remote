@@ -2,3 +2,5 @@ __pycache__/
 .build/
 mac/ElegooMenuBar/build/
 .env
+printer*.env
+!printer.env.example

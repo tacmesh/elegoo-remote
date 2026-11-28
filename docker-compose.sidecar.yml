@@ -1,0 +1,38 @@
+# One additional printer with its own tailnet address, so ChituManager can tell the printers apart
+# (clients always use port 3030, so every printer needs its own IP).
+#
+# Run one copy per extra printer, each with its own project name and env file:
+#
+#   cp printer.env.example printer2.env        # fill in PRINTER_IP, TS_AUTHKEY, TS_HOSTNAME
+#   docker compose -p printer2 -f docker-compose.sidecar.yml --env-file printer2.env up -d --build
+#
+# The Tailscale container joins your tailnet as a separate device; the proxy shares its network and listens on
+# that device's address. The host's own Tailscale is not touched. Status: not yet run on a real setup.
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:?set TS_HOSTNAME in the env file}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in the env file}
+      TS_HOSTNAME: ${TS_HOSTNAME}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"   # a real tailscale0 interface, so the proxy can bind the tailnet address
+    volumes:
+      - state:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+  proxy:
+    build: .
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      PRINTER_IP: ${PRINTER_IP:?set PRINTER_IP in the env file}
+      BIND_IP: auto
+      TCP_PORTS: "3030"
+volumes:
+  state:
