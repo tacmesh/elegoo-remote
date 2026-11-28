@@ -14,11 +14,11 @@ docker compose up -d --build
 ```
 
 ## Mac client (ChituManager has no manual-add)
-ChituManager discovers printers by UDP broadcast, which doesn't cross Tailscale. `mac/mac-discovery-relay.py`
-(plain Python 3) listens on UDP 3000, relays `M99999` to the host proxy by unicast and returns the rewritten reply.
-Run it before starting ChituManager, or install `mac/com.holonet.elegoo-relay.plist` as a LaunchAgent
-(edit `YOURNAME`; copy script to `~/bin/`; `launchctl load ~/Library/LaunchAgents/...`). Allow incoming connections if macOS asks.
-Status: the Mac relay is untested.
+ChituManager discovers printers by UDP broadcast, which doesn't cross Tailscale. The SwiftBar plugin below
+also runs a discovery relay: on each refresh it starts `printer.5s.py relay` (detached) if it isn't running; the relay
+listens on UDP 3000, forwards `M99999` to the host proxy by unicast and returns the rewritten reply.
+Allow incoming connections if macOS asks. Start SwiftBar before ChituManager. The relay keeps running if SwiftBar quits
+(`pkill -f "printer.5s.py relay"` to stop it). Status: the Mac side is untested.
 
 ## Where the printer reports its own IP (not rewritten)
 - WebSocket Cmd 1 attributes: `MainboardIP` = LAN IP.
@@ -29,5 +29,5 @@ Use RTSP over TCP: `ffplay -rtsp_transport tcp rtsp://<tailnet IP>/video`. The p
 ## Menu bar widget (macOS, SwiftBar)
 `mac/printer.5s.py` is a SwiftBar plugin (refreshes every 5s): shows `🖨 42% · 3h10m` while printing, state when idle,
 and a dropdown with file, layer, time left and UV LED temperature. Install SwiftBar (`brew install --cask swiftbar`),
-copy the file into its plugin folder, `chmod +x`. Override with env `PRINTER_HOST` / `PRINTER_ID` if needed.
+copy the file into its plugin folder (this also provides the discovery relay above), `chmod +x`. Override with env `PRINTER_HOST` / `PRINTER_ID` if needed.
 State names are from the SDCP spec and not all verified on this printer.

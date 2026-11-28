@@ -101,9 +101,53 @@ def hms(ms):
     return f"{s // 3600}h{s % 3600 // 60:02d}m"
 
 
+RELAY_PORT = int(os.environ.get("RELAY_PORT", "3000"))
+PID_FILE = os.path.expanduser("~/Library/Caches/elegoo-relay.pid")
+
+
+def relay():
+    """Answer ChituManager's UDP broadcast discovery by relaying to the holonet proxy."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_REUSEPORT"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    s.bind(("0.0.0.0", RELAY_PORT))
+    os.makedirs(os.path.dirname(PID_FILE), exist_ok=True)
+    open(PID_FILE, "w").write(str(os.getpid()))
+    while True:
+        data, addr = s.recvfrom(4096)
+        if not data.startswith(b"M99999"):
+            continue
+        q = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        q.settimeout(3)
+        try:
+            q.sendto(data, (HOST, 3000))
+            s.sendto(q.recvfrom(65535)[0], addr)
+        except OSError:
+            pass
+        finally:
+            q.close()
+
+
+def ensure_relay():
+    """Start the relay detached if it is not already running."""
+    try:
+        os.kill(int(open(PID_FILE).read()), 0)
+        return
+    except (OSError, ValueError):
+        pass
+    import subprocess
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "relay"], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "relay":
+    relay()
+    sys.exit()
 if len(sys.argv) > 1 and sys.argv[1] == "camera":
     camera()
     sys.exit()
+ensure_relay()
 
 try:
     st = fetch()
